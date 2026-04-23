@@ -1,0 +1,1435 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SIGAP-GA v3.0 - PVMBG Volcanic Monitoring</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;500;600;700&family=Orbitron:wght@400;700;900&display=swap');
+
+:root {
+  --pvmbg-normal:  #1e8c3a;
+  --pvmbg-waspada: #e8b400;
+  --pvmbg-siaga:   #e05c00;
+  --pvmbg-awas:    #cc1a1a;
+  --bg-dark:       #07090f;
+  --bg-panel:      #0c1020;
+  --bg-card:       #101828;
+  --border-main:   #1e3a5f;
+  --border-glow:   #1b4f8a;
+  --text-primary:  #d0dff5;
+  --text-muted:    #5a7090;
+  --accent-blue:   #2176ae;
+  --accent-cyan:   #00c2d4;
+  --grid-line:     rgba(33,118,174,0.12);
+  --seismic-color: #e05c00;
+  --infra-color:   #2176ae;
+  --thermal-color: #cc1a1a;
+  --rsam-color:    #1e8c3a;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg-dark);
+  font-family: 'Rajdhani', sans-serif;
+  color: var(--text-primary);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ─── HEADER ─── */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 28px;
+  height: 62px;
+  background: #080d18;
+  border-bottom: 2px solid var(--border-main);
+  position: relative;
+  overflow: hidden;
+}
+.header::after {
+  content: '';
+  position: absolute;
+  bottom: 0; left: -100%;
+  width: 60%; height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent-cyan), transparent);
+  animation: scanLine 5s linear infinite;
+}
+@keyframes scanLine { to { left: 140%; } }
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.pvmbg-logo {
+  width: 40px; height: 40px;
+  background: url('https://pvmbg.geologi.esdm.go.id/images/logo-pvmbg.png') center/contain no-repeat;
+  filter: brightness(1.2);
+}
+.pvmbg-logo-fallback {
+  width: 40px; height: 40px;
+  border: 2px solid var(--accent-cyan);
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 9px; font-weight: 700; color: var(--accent-cyan);
+  text-align: center; line-height: 1.2;
+  font-family: 'Orbitron', monospace;
+}
+.header-title {
+  display: flex;
+  flex-direction: column;
+}
+.header-title .main-title {
+  font-family: 'Orbitron', monospace;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--accent-cyan);
+  letter-spacing: 2px;
+}
+.header-title .sub-title {
+  font-size: 11px;
+  color: var(--text-muted);
+  letter-spacing: 1px;
+  font-family: 'Share Tech Mono', monospace;
+}
+
+.header-center {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.status-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 18px;
+  border-radius: 4px;
+  font-family: 'Orbitron', monospace;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  border: 2px solid;
+  transition: all 0.4s;
+}
+.status-dot {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  animation: dotPulse 1.5s infinite;
+}
+@keyframes dotPulse {
+  0%,100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.4); opacity: 0.7; }
+}
+
+.header-right {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 13px;
+  color: var(--accent-cyan);
+  text-align: right;
+}
+#liveClock { font-size: 20px; font-weight: 700; }
+
+/* ─── LAYOUT ─── */
+.layout {
+  display: flex;
+  height: calc(100vh - 62px);
+}
+
+/* ─── SIDEBAR ─── */
+.sidebar {
+  width: 200px;
+  background: #080d18;
+  border-right: 2px solid var(--border-main);
+  display: flex;
+  flex-direction: column;
+  padding: 16px 10px;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 14px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: all 0.2s;
+  text-align: left;
+}
+.nav-btn:hover {
+  background: rgba(33,118,174,0.15);
+  border-color: var(--accent-blue);
+  color: var(--text-primary);
+}
+.nav-btn.active {
+  background: rgba(0,194,212,0.12);
+  border-color: var(--accent-cyan);
+  color: var(--accent-cyan);
+}
+.nav-icon { font-size: 16px; width: 20px; text-align: center; }
+
+.sidebar-footer {
+  margin-top: auto;
+  padding: 10px;
+  border-top: 1px solid var(--border-main);
+  font-size: 10px;
+  color: var(--text-muted);
+  text-align: center;
+  font-family: 'Share Tech Mono', monospace;
+  line-height: 1.6;
+}
+
+/* ─── MAIN CONTENT ─── */
+.main {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-main) transparent;
+}
+
+/* ─── PANELS ─── */
+.panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-main);
+  border-radius: 8px;
+  padding: 16px;
+  position: relative;
+  overflow: hidden;
+}
+.panel::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent-blue), transparent);
+  opacity: 0.6;
+}
+.panel-title {
+  font-family: 'Orbitron', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-cyan);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.panel-title .icon { font-size: 14px; }
+
+/* ─── DASHBOARD GRID ─── */
+.dash-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto auto auto;
+  gap: 14px;
+}
+.span2 { grid-column: span 2; }
+
+/* ─── STAT ROW ─── */
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.stat-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-main);
+  border-radius: 6px;
+  padding: 12px 14px;
+  position: relative;
+  overflow: hidden;
+}
+.stat-card::after {
+  content: '';
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  height: 3px;
+}
+.stat-card.s-normal::after { background: var(--pvmbg-normal); }
+.stat-card.s-warn::after { background: var(--pvmbg-waspada); }
+.stat-card.s-siaga::after { background: var(--pvmbg-siaga); }
+.stat-card.s-awas::after { background: var(--pvmbg-awas); }
+.stat-label {
+  font-size: 10px;
+  font-family: 'Share Tech Mono', monospace;
+  color: var(--text-muted);
+  letter-spacing: 1px;
+  margin-bottom: 6px;
+}
+.stat-value {
+  font-family: 'Orbitron', monospace;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+}
+.stat-unit {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 4px;
+  font-family: 'Share Tech Mono', monospace;
+}
+
+/* ─── CHART CONTAINER ─── */
+.chart-outer {
+  display: flex;
+  gap: 0;
+  align-items: flex-start;
+}
+.y-axis-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  flex-shrink: 0;
+}
+.y-label-vert {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: 10px;
+  font-weight: 700;
+  font-family: 'Share Tech Mono', monospace;
+  color: var(--text-muted);
+  letter-spacing: 1px;
+  white-space: nowrap;
+  padding-right: 4px;
+}
+.y-ticks {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 180px;
+  min-width: 36px;
+  text-align: right;
+  padding-right: 8px;
+  font-size: 10px;
+  font-family: 'Share Tech Mono', monospace;
+  color: var(--text-muted);
+}
+.chart-inner-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.chart-canvas-box {
+  position: relative;
+  height: 180px;
+  background: #070d1a;
+  border: 1px solid var(--border-main);
+  border-radius: 4px;
+  overflow: hidden;
+}
+canvas { display: block; width: 100%; height: 100%; }
+.x-ticks {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 2px 0;
+  font-size: 10px;
+  font-family: 'Share Tech Mono', monospace;
+  color: var(--text-muted);
+}
+.x-title {
+  text-align: center;
+  font-size: 10px;
+  font-family: 'Share Tech Mono', monospace;
+  color: var(--text-muted);
+  letter-spacing: 1px;
+  margin-top: 3px;
+}
+
+/* ─── RSAM BAR ─── */
+.rsam-bar-wrap {
+  margin-top: 10px;
+}
+.rsam-bar-bg {
+  height: 22px;
+  background: #0a1020;
+  border: 1px solid var(--border-main);
+  border-radius: 3px;
+  overflow: hidden;
+  position: relative;
+}
+.rsam-bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.8s ease, background 0.4s;
+  position: relative;
+}
+.rsam-bar-fill::after {
+  content: '';
+  position: absolute;
+  top: 0; right: 0; bottom: 0;
+  width: 40px;
+  background: rgba(255,255,255,0.15);
+  animation: shimmer 2s infinite;
+}
+@keyframes shimmer { 0%,100%{opacity:0} 50%{opacity:1} }
+.rsam-segments {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 9px;
+  font-family: 'Share Tech Mono', monospace;
+  color: var(--text-muted);
+}
+
+/* ─── ACTIVITY INPUT ─── */
+.activity-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.act-item {
+  background: var(--bg-card);
+  border: 1px solid var(--border-main);
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+.act-item label {
+  display: block;
+  font-size: 10px;
+  font-family: 'Share Tech Mono', monospace;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+  letter-spacing: 1px;
+}
+.act-item input {
+  width: 100%;
+  background: #070d1a;
+  border: 1px solid var(--border-main);
+  border-radius: 4px;
+  color: var(--text-primary);
+  font-family: 'Orbitron', monospace;
+  font-size: 18px;
+  font-weight: 700;
+  padding: 6px 8px;
+  text-align: center;
+  outline: none;
+  transition: border-color 0.2s;
+}
+.act-item input:focus { border-color: var(--accent-cyan); }
+
+/* PVMBG Level indicator */
+.level-indicator {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 10px;
+}
+.level-cell {
+  padding: 8px 4px;
+  border-radius: 4px;
+  text-align: center;
+  border: 2px solid transparent;
+  transition: all 0.3s;
+  opacity: 0.35;
+}
+.level-cell.active { opacity: 1; border-color: currentColor; }
+.level-cell .lv-num {
+  font-family: 'Orbitron', monospace;
+  font-size: 16px;
+  font-weight: 900;
+}
+.level-cell .lv-name {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  margin-top: 2px;
+}
+.lv1 { color: var(--pvmbg-normal); background: rgba(30,140,58,0.12); }
+.lv2 { color: var(--pvmbg-waspada); background: rgba(232,180,0,0.12); }
+.lv3 { color: var(--pvmbg-siaga); background: rgba(224,92,0,0.12); }
+.lv4 { color: var(--pvmbg-awas); background: rgba(204,26,26,0.12); }
+
+/* ─── ALERT OVERLAY ─── */
+#alertOverlay {
+  position: fixed; inset: 0;
+  pointer-events: none;
+  display: none;
+  z-index: 9999;
+  animation: alertBlink 1s infinite;
+}
+@keyframes alertBlink {
+  0%,100%{ box-shadow: inset 0 0 0 4px transparent; }
+  50%{ box-shadow: inset 0 0 0 4px rgba(204,26,26,0.7); }
+}
+
+/* ─── MAP ─── */
+#leafletMap {
+  width: 100%;
+  height: 500px;
+  border-radius: 6px;
+  border: 1px solid var(--border-main);
+  z-index: 1;
+}
+.map-legend {
+  display: flex;
+  gap: 16px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.map-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-family: 'Share Tech Mono', monospace;
+}
+.legend-dot {
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.3);
+}
+
+/* ─── ANALYSIS & DATA PAGES ─── */
+.analysis-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.info-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--grid-line);
+  font-size: 14px;
+}
+.info-row:last-child { border-bottom: none; }
+.info-key {
+  color: var(--text-muted);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 1px;
+  flex-shrink: 0;
+  margin-right: 12px;
+}
+.info-val { font-weight: 600; text-align: right; }
+.rec-box {
+  background: rgba(33,118,174,0.08);
+  border-left: 3px solid var(--accent-blue);
+  padding: 14px 18px;
+  border-radius: 0 6px 6px 0;
+  font-size: 14px;
+  line-height: 1.7;
+  margin-top: 14px;
+}
+
+/* ─── CONTACT PAGE ─── */
+.contact-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.contact-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-main);
+  border-radius: 8px;
+  padding: 18px;
+}
+.contact-card h3 {
+  font-family: 'Orbitron', monospace;
+  font-size: 12px;
+  color: var(--accent-cyan);
+  letter-spacing: 1.5px;
+  margin-bottom: 12px;
+}
+.contact-card p {
+  font-size: 14px;
+  line-height: 2;
+  font-family: 'Share Tech Mono', monospace;
+}
+.contact-card a { color: var(--accent-cyan); text-decoration: none; }
+
+/* ─── TOOLTIP ─── */
+.tooltip {
+  position: fixed;
+  background: rgba(7,9,15,0.95);
+  border: 1px solid var(--accent-cyan);
+  color: var(--text-primary);
+  padding: 8px 12px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-family: 'Share Tech Mono', monospace;
+  pointer-events: none;
+  display: none;
+  z-index: 1000;
+  line-height: 1.6;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-main); border-radius: 3px; }
+</style>
+</head>
+<body>
+<div id="alertOverlay"></div>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="header-left">
+    <div class="pvmbg-logo-fallback">PVMBG</div>
+    <div class="header-title">
+      <div class="main-title">SIGAP-GA v3.0</div>
+      <div class="sub-title">PUSAT VULKANOLOGI DAN MITIGASI BENCANA GEOLOGI</div>
+    </div>
+  </div>
+  <div class="header-center">
+    <div class="status-badge" id="mainStatusBadge">
+      <div class="status-dot" id="statusDot"></div>
+      <span id="mainStatusText">LEVEL I — NORMAL</span>
+    </div>
+  </div>
+  <div class="header-right">
+    <div id="liveClock">00:00:00</div>
+    <div style="font-size:11px; color:var(--text-muted);" id="liveDate">—</div>
+  </div>
+</div>
+
+<!-- LAYOUT -->
+<div class="layout">
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    <button class="nav-btn active" onclick="showPage('dash')" id="btn-dash">
+      <span class="nav-icon">📊</span> DASHBOARD
+    </button>
+    <button class="nav-btn" onclick="showPage('analysis')" id="btn-analysis">
+      <span class="nav-icon">📈</span> ANALISIS
+    </button>
+    <button class="nav-btn" onclick="showPage('mapPage')" id="btn-mapPage">
+      <span class="nav-icon">🗺️</span> PETA REAL-TIME
+    </button>
+    <button class="nav-btn" onclick="showPage('dataPage')" id="btn-dataPage">
+      <span class="nav-icon">📡</span> DATA LIVE
+    </button>
+    <button class="nav-btn" onclick="showPage('contactPage')" id="btn-contactPage">
+      <span class="nav-icon">📞</span> KONTAK DARURAT
+    </button>
+    <div class="sidebar-footer">
+      🇮🇩 PVMBG — ESDM<br>
+      Semeru Monitoring<br>
+      3676m asl
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+
+    <!-- ═══ DASHBOARD ═══ -->
+    <div id="dash">
+      <!-- Stat bar -->
+      <div class="stat-row">
+        <div class="stat-card s-normal">
+          <div class="stat-label">ERUPSI / HARI</div>
+          <div class="stat-value" id="statErupsi" style="color:var(--pvmbg-siaga)">12</div>
+          <div class="stat-unit">kejadian</div>
+        </div>
+        <div class="stat-card s-warn">
+          <div class="stat-label">GUGURAN</div>
+          <div class="stat-value" id="statGuguran" style="color:var(--pvmbg-waspada)">28</div>
+          <div class="stat-unit">kejadian</div>
+        </div>
+        <div class="stat-card s-siaga">
+          <div class="stat-label">RSAM</div>
+          <div class="stat-value" id="statRSAM" style="color:var(--pvmbg-normal)">756</div>
+          <div class="stat-unit">unit</div>
+        </div>
+        <div class="stat-card s-awas">
+          <div class="stat-label">SUHU KAWAH</div>
+          <div class="stat-value" id="statTemp" style="color:var(--thermal-color)">298</div>
+          <div class="stat-unit">°C</div>
+        </div>
+      </div>
+
+      <div class="dash-grid">
+        <!-- SEISMIC -->
+        <div class="panel">
+          <div class="panel-title"><span class="icon">🌋</span> SEISMIC — GROUND VIBRATION</div>
+          <div class="chart-outer">
+            <div class="y-axis-wrap">
+              <div class="y-label-vert">FREQUENCY (Hz)</div>
+              <div class="y-ticks">
+                <span>50</span><span>40</span><span>30</span><span>20</span><span>10</span><span>0</span>
+              </div>
+            </div>
+            <div class="chart-inner-wrap">
+              <div class="chart-canvas-box"><canvas id="wave1"></canvas></div>
+              <div class="x-ticks">
+                <span>0</span><span>12</span><span>24</span><span>36</span><span>48</span><span>60</span>
+              </div>
+              <div class="x-title">TIME (MINUTES)</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- INFRASOUND -->
+        <div class="panel">
+          <div class="panel-title"><span class="icon">🔊</span> INFRASOUND — PRESSURE WAVE</div>
+          <div class="chart-outer">
+            <div class="y-axis-wrap">
+              <div class="y-label-vert">AMPLITUDE (Pa)</div>
+              <div class="y-ticks">
+                <span>50</span><span>40</span><span>30</span><span>20</span><span>10</span><span>0</span>
+              </div>
+            </div>
+            <div class="chart-inner-wrap">
+              <div class="chart-canvas-box"><canvas id="wave2"></canvas></div>
+              <div class="x-ticks">
+                <span>0</span><span>12</span><span>24</span><span>36</span><span>48</span><span>60</span>
+              </div>
+              <div class="x-title">TIME (MINUTES)</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- THERMAL -->
+        <div class="panel">
+          <div class="panel-title"><span class="icon">🌡️</span> THERMAL — CRATER SURFACE TEMP</div>
+          <div class="chart-outer">
+            <div class="y-axis-wrap">
+              <div class="y-label-vert">TEMPERATURE (°C)</div>
+              <div class="y-ticks">
+                <span>650</span><span>520</span><span>400</span><span>280</span><span>150</span>
+              </div>
+            </div>
+            <div class="chart-inner-wrap">
+              <div class="chart-canvas-box"><canvas id="thermal"></canvas></div>
+              <div class="x-ticks">
+                <span>0</span><span>12</span><span>24</span><span>36</span><span>48</span><span>60</span>
+              </div>
+              <div class="x-title">TIME (MINUTES)</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RSAM + CONTROLS -->
+        <div class="panel">
+          <div class="panel-title"><span class="icon">📊</span> RSAM & ACTIVITY INPUT</div>
+          <div class="activity-grid">
+            <div class="act-item">
+              <label>TODAY'S ERUPTIONS</label>
+              <input type="number" id="eruptionInput" value="12" min="0" max="150">
+            </div>
+            <div class="act-item">
+              <label>ROCKFALL EVENTS</label>
+              <input type="number" id="rockfallInput" value="28" min="0" max="300">
+            </div>
+          </div>
+
+          <!-- RSAM bar -->
+          <div class="rsam-bar-wrap">
+            <div style="display:flex;justify-content:space-between;margin-bottom:5px;">
+              <span style="font-size:10px;font-family:'Share Tech Mono',monospace;color:var(--text-muted);">RSAM INDEX</span>
+              <span style="font-size:10px;font-family:'Orbitron',monospace;" id="rsamValueLabel">756</span>
+            </div>
+            <div class="rsam-bar-bg">
+              <div class="rsam-bar-fill" id="rsamBarFill" style="width:60%;background:var(--pvmbg-normal);"></div>
+            </div>
+            <div class="rsam-segments">
+              <span style="color:var(--pvmbg-normal)">RENDAH</span>
+              <span style="color:var(--pvmbg-waspada)">SEDANG</span>
+              <span style="color:var(--pvmbg-siaga)">TINGGI</span>
+              <span style="color:var(--pvmbg-awas)">KRITIS</span>
+            </div>
+          </div>
+
+          <!-- PVMBG Level cells -->
+          <div class="level-indicator">
+            <div class="level-cell lv1 active" id="lv1"><div class="lv-num">I</div><div class="lv-name">NORMAL</div></div>
+            <div class="level-cell lv2" id="lv2"><div class="lv-num">II</div><div class="lv-name">WASPADA</div></div>
+            <div class="level-cell lv3" id="lv3"><div class="lv-num">III</div><div class="lv-name">SIAGA</div></div>
+            <div class="level-cell lv4" id="lv4"><div class="lv-num">IV</div><div class="lv-name">AWAS</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ ANALYSIS ═══ -->
+    <div id="analysis" style="display:none;">
+      <div class="analysis-grid">
+        <div class="panel">
+          <div class="panel-title"><span class="icon">🔬</span> PARAMETER SEISMIK</div>
+          <div class="info-row"><span class="info-key">POLA TREMOR</span><span class="info-val" id="aSeismic">—</span></div>
+          <div class="info-row"><span class="info-key">INFRASOUND</span><span class="info-val" id="aInfra">—</span></div>
+          <div class="info-row"><span class="info-key">THERMAL</span><span class="info-val" id="aThermal">—</span></div>
+          <div class="info-row"><span class="info-key">RSAM TREND</span><span class="info-val" id="aRSAM">—</span></div>
+        </div>
+        <div class="panel">
+          <div class="panel-title"><span class="icon">⚠️</span> STATUS & RISIKO</div>
+          <div class="info-row"><span class="info-key">STATUS PVMBG</span><span class="info-val" id="aStatus">—</span></div>
+          <div class="info-row"><span class="info-key">RISIKO</span><span class="info-val" id="aRisk">—</span></div>
+          <div class="info-row"><span class="info-key">LAST UPDATE</span><span class="info-val" id="aUpdate">—</span></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-title"><span class="icon">📋</span> REKOMENDASI PVMBG</div>
+        <div class="rec-box" id="aRec">—</div>
+      </div>
+    </div>
+
+    <!-- ═══ MAP ═══ -->
+    <div id="mapPage" style="display:none;">
+      <div class="panel">
+        <div class="panel-title"><span class="icon">🗺️</span> PETA REAL-TIME — GUNUNG SEMERU (PVMBG / OpenStreetMap)</div>
+        <div id="leafletMap"></div>
+        <div class="map-legend">
+          <div class="map-legend-item"><div class="legend-dot" style="background:#e63946;"></div> Kawah Utama</div>
+          <div class="map-legend-item"><div class="legend-dot" style="background:#f7b731;"></div> Stasiun Seismik</div>
+          <div class="map-legend-item"><div class="legend-dot" style="background:#2176ae;"></div> Stasiun Infrasound</div>
+          <div class="map-legend-item"><div class="legend-dot" style="background:#e05c00;"></div> Stasiun Thermal</div>
+          <div class="map-legend-item"><div class="legend-dot" style="background:rgba(204,26,26,0.4);border:2px dashed #cc1a1a;border-radius:0;width:16px;height:12px;"></div> Zona Bahaya (8km)</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ DATA LIVE ═══ -->
+    <div id="dataPage" style="display:none;">
+      <div class="panel" style="margin-bottom:14px;">
+        <div class="panel-title"><span class="icon">📡</span> LIVE DATA FEED — PVMBG SEMERU</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:4px;">
+          <div class="stat-card">
+            <div class="stat-label">LAST UPDATE</div>
+            <div style="font-family:'Share Tech Mono',monospace;font-size:18px;font-weight:700;" id="ldUpdate">—</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">SEISMIK STATUS</div>
+            <div style="font-family:'Orbitron',monospace;font-size:16px;font-weight:700;" id="ldSeismic">—</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">RSAM VALUE</div>
+            <div style="font-family:'Orbitron',monospace;font-size:18px;font-weight:700;" id="ldRSAM">—</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">SUHU KAWAH</div>
+            <div style="font-family:'Orbitron',monospace;font-size:18px;font-weight:700;" id="ldTemp">—</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">STATUS LEVEL</div>
+            <div style="font-family:'Orbitron',monospace;font-size:16px;font-weight:700;" id="ldLevel">—</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">KOORDINAT</div>
+            <div style="font-family:'Share Tech Mono',monospace;font-size:12px;font-weight:700;">8°06'S 112°55'E</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ CONTACTS ═══ -->
+    <div id="contactPage" style="display:none;">
+      <div class="contact-grid">
+        <div class="contact-card">
+          <h3>🌋 PVMBG PUSAT VULKANOLOGI</h3>
+          <p>📞 (021) 7272606<br>📱 WA: 0812-2333-4407<br>✉️ pvmbg@geologi.esdm.go.id</p>
+        </div>
+        <div class="contact-card">
+          <h3>🏔️ POS PENGAMATAN SEMERU</h3>
+          <p>📍 Ranu Pani, Lumajang<br>📞 (0334) 51147<br>📡 24/7 Monitoring</p>
+        </div>
+        <div class="contact-card">
+          <h3>🚨 BPBD JAWA TIMUR</h3>
+          <p>📞 (031) 8294020<br>📱 Posko Darurat: 0800-123-789</p>
+        </div>
+        <div class="contact-card">
+          <h3>🌐 PORTAL RESMI</h3>
+          <p>
+            🔗 <a href="https://pvmbg.geologi.esdm.go.id" target="_blank">pvmbg.geologi.esdm.go.id</a><br>
+            🔗 <a href="https://magma.esdm.go.id" target="_blank">magma.esdm.go.id</a><br>
+            📞 Darurat: 112 / 119 / 110
+          </p>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /main -->
+</div><!-- /layout -->
+
+<div id="tooltip" class="tooltip"></div>
+
+<script>
+// ═══════════════════════════════════════
+// STATE & CONSTANTS
+// ═══════════════════════════════════════
+const STATE = {
+  level: 1,
+  lastLevel: 1,
+  eruptionCount: 12,
+  rockfallCount: 28,
+  rsamValue: 0,
+  baseTime: Date.now(),
+  seismicData: [],
+  infrasoundData: [],
+  thermalData: [],
+  alarmInterval: null,
+  mapInitialized: false,
+  mapCircles: {}
+};
+
+const LEVELS = {
+  1: {
+    name: 'NORMAL', color: '#1e8c3a', badge: 'LEVEL I — NORMAL',
+    seismic: 'Tremor frekuensi rendah (5-15 Hz) — stabil',
+    infra: 'Gelombang tekanan normal (10-20 Pa)',
+    thermal: 'Kawah 280-320°C — stabil',
+    rsam: 'RENDAH (< 200)',
+    status: 'LEVEL I (NORMAL)',
+    risk: 'Pemantauan rutin — tidak ada pembatasan',
+    rec: 'Masyarakat dapat beraktivitas normal. Pemantauan intensif tetap dilakukan oleh tim PVMBG di Pos Pengamatan Ranu Pani. Tidak ada larangan kegiatan di sekitar Gunung Semeru.'
+  },
+  2: {
+    name: 'WASPADA', color: '#e8b400', badge: 'LEVEL II — WASPADA',
+    seismic: 'Tremor frekuensi tinggi (15-25 Hz) — meningkat',
+    infra: 'Gelombang tekanan sedang (30-45 Pa)',
+    thermal: 'Kawah 420-480°C — meningkat ↑32%',
+    rsam: 'SEDANG (200-500)',
+    status: 'LEVEL II (WASPADA)',
+    risk: 'Risiko guguran batuan dan awan panas',
+    rec: 'Masyarakat dilarang mendekati kawah dalam radius 8 km. Waspadai potensi guguran lava dan awan panas di Besuk Kobokan. Pengunjung/pendaki DILARANG mendaki ke puncak.'
+  },
+  3: {
+    name: 'SIAGA', color: '#e05c00', badge: 'LEVEL III — SIAGA',
+    seismic: 'Tremor kontinu (25-50 Hz) — intensitas tinggi',
+    infra: 'Gelombang tekanan kuat (50+ Pa)',
+    thermal: 'Kawah 520-600°C — kritis ↑65%',
+    rsam: 'TINGGI (500-1000)',
+    status: 'LEVEL III (SIAGA)',
+    risk: 'Erupsi eksplosif berpotensi terjadi — evakuasi segera',
+    rec: 'EVAKUASI WAJIB untuk wilayah dalam radius 15 km. Warga Lumajang, Pronojiwo, dan sekitar DAS Besuk Kobokan segera mengungsi ke titik kumpul yang telah ditentukan BPBD.'
+  },
+  4: {
+    name: 'AWAS', color: '#cc1a1a', badge: 'LEVEL IV — AWAS',
+    seismic: 'Tremor sangat kuat (>50 Hz) — erupsi terjadi',
+    infra: 'Gelombang tekanan ekstrem (100+ Pa)',
+    thermal: 'Kawah >650°C — ERUPSI AKTIF',
+    rsam: 'KRITIS (>1000)',
+    status: 'LEVEL IV (AWAS)',
+    risk: 'ERUPSI BESAR — ancaman jiwa nyata',
+    rec: 'BAHAYA EKSTREM. Evakuasi seluruh wilayah dalam radius 20 km. Warga JANGAN KEMBALI ke rumah sebelum ada pernyataan resmi PVMBG. Hubungi BPBD dan posko darurat segera.'
+  }
+};
+
+// ═══════════════════════════════════════
+// AUDIO
+// ═══════════════════════════════════════
+let audioCtx = null;
+function initAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+}
+function playTone(freq, dur, type = 'sine', gain = 0.3) {
+  initAudio();
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.connect(g); g.connect(audioCtx.destination);
+  osc.type = type; osc.frequency.value = freq;
+  g.gain.setValueAtTime(gain, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+  osc.start(); osc.stop(audioCtx.currentTime + dur);
+}
+function startAlarm() {
+  if (STATE.alarmInterval) return;
+  STATE.alarmInterval = setInterval(() => {
+    playTone(880, 0.15, 'square', 0.4);
+    setTimeout(() => playTone(660, 0.15, 'square', 0.35), 200);
+    document.getElementById('alertOverlay').style.display = 'block';
+  }, 600);
+}
+function stopAlarm() {
+  clearInterval(STATE.alarmInterval); STATE.alarmInterval = null;
+  document.getElementById('alertOverlay').style.display = 'none';
+}
+
+// ═══════════════════════════════════════
+// CLOCK
+// ═══════════════════════════════════════
+function updateClock() {
+  const now = new Date();
+  document.getElementById('liveClock').textContent =
+    now.toLocaleTimeString('id-ID', {hour12:false});
+  document.getElementById('liveDate').textContent =
+    now.toLocaleDateString('id-ID', {weekday:'short', day:'2-digit', month:'short', year:'numeric'});
+}
+setInterval(updateClock, 1000); updateClock();
+
+// ═══════════════════════════════════════
+// STATUS SYSTEM
+// ═══════════════════════════════════════
+function computeLevel() {
+  const rsam = STATE.rsamValue;
+  const total = STATE.eruptionCount + STATE.rockfallCount;
+  if (rsam > 1000 || total > 100) return 4;
+  if (rsam > 500 || total > 60) return 3;
+  if (rsam > 200 || total > 35) return 2;
+  return 1;
+}
+
+function updateStatus() {
+  STATE.rsamValue = Math.round(STATE.eruptionCount * 35 + STATE.rockfallCount * 12);
+  const newLevel = computeLevel();
+  const prev = STATE.level;
+  STATE.level = newLevel;
+  const ld = LEVELS[newLevel];
+
+  // Header badge
+  const badge = document.getElementById('mainStatusBadge');
+  badge.style.color = ld.color;
+  badge.style.borderColor = ld.color;
+  document.getElementById('mainStatusText').textContent = ld.badge;
+  document.getElementById('statusDot').style.background = ld.color;
+
+  // Level cells
+  [1,2,3,4].forEach(i => {
+    document.getElementById('lv'+i).classList.toggle('active', i === newLevel);
+  });
+
+  // RSAM bar
+  const pct = Math.min(STATE.rsamValue / 1200 * 100, 100);
+  const barColor = newLevel === 1 ? 'var(--pvmbg-normal)' :
+                   newLevel === 2 ? 'var(--pvmbg-waspada)' :
+                   newLevel === 3 ? 'var(--pvmbg-siaga)' : 'var(--pvmbg-awas)';
+  document.getElementById('rsamBarFill').style.width = pct + '%';
+  document.getElementById('rsamBarFill').style.background = barColor;
+  document.getElementById('rsamValueLabel').textContent = STATE.rsamValue;
+
+  // Stat cards
+  document.getElementById('statErupsi').textContent = STATE.eruptionCount;
+  document.getElementById('statGuguran').textContent = STATE.rockfallCount;
+  document.getElementById('statRSAM').textContent = STATE.rsamValue;
+  document.getElementById('statRSAM').style.color = barColor;
+
+  // Alarm
+  if (newLevel >= 3 && prev < 3) startAlarm();
+  else if (newLevel < 3 && prev >= 3) stopAlarm();
+  else if (newLevel === 2 && prev < 2) playTone(1000, 0.3);
+
+  STATE.lastLevel = newLevel;
+}
+
+// ═══════════════════════════════════════
+// DATA GENERATION
+// ═══════════════════════════════════════
+function genSeismic() {
+  const t = (Date.now() - STATE.baseTime) * 0.001;
+  const intensity = STATE.level * 10 + STATE.eruptionCount * 0.4;
+  return Array.from({length:200}, (_, i) => {
+    const x = (t + i * 0.05) % (Math.PI * 4);
+    const base = 4 + STATE.level * 2;
+    const wave = Math.sin(x * (2 + STATE.level)) * (8 + intensity * 0.12);
+    const spike = (Math.random() < 0.03 * STATE.level) ? Math.random() * 20 : 0;
+    return Math.max(0, base + wave + (Math.random()-0.5)*2 + spike);
+  });
+}
+
+function genInfrasound() {
+  const t = (Date.now() - STATE.baseTime) * 0.001;
+  const pressure = STATE.level * 8 + STATE.eruptionCount * 0.6;
+  return Array.from({length:200}, (_, i) => {
+    const x = (t + i * 0.05) % (Math.PI * 6);
+    const pulse = Math.sin(x * (1.5 + STATE.level * 0.5)) * (10 + pressure * 0.18);
+    const burst = (Math.random() < 0.02 * STATE.level) ? Math.random() * 18 : 0;
+    return Math.max(0, pulse + (Math.random()-0.5)*3 + burst);
+  });
+}
+
+function genThermal() {
+  const t = (Date.now() - STATE.baseTime) * 0.001;
+  const baseTemps = {1:300, 2:450, 3:560, 4:620};
+  const base = baseTemps[STATE.level];
+  return Array.from({length:200}, (_, i) => {
+    const spike = Math.sin(t * 0.4 + i * 0.03) * (30 + STATE.level * 15);
+    return Math.min(650, Math.max(150, base + spike + (Math.random()-0.5)*15));
+  });
+}
+
+// ═══════════════════════════════════════
+// CHART RENDERING — PVMBG STYLE
+// ═══════════════════════════════════════
+function renderSeismic(canvasId, data) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const r = canvas.getBoundingClientRect();
+  if (!r.width) return;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = r.width * dpr; canvas.height = r.height * dpr;
+  ctx.scale(dpr, dpr);
+  const W = r.width, H = r.height;
+  const max = 50, min = 0;
+
+  // Background
+  ctx.fillStyle = '#070d1a'; ctx.fillRect(0,0,W,H);
+
+  // Grid
+  ctx.strokeStyle = 'rgba(33,118,174,0.12)'; ctx.lineWidth = 0.5;
+  [0,10,20,30,40,50].forEach(v => {
+    const y = H - (v/max)*H;
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+  });
+  for(let i=0;i<=5;i++){
+    const x=(i/5)*W;
+    ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();
+  }
+
+  // PVMBG Seismic style: thin black line on light OR orange spike line
+  const lineColor = STATE.level <= 1 ? '#e05c00' :
+                    STATE.level === 2 ? '#e8b400' :
+                    STATE.level === 3 ? '#e63946' : '#cc1a1a';
+
+  // Draw baseline
+  const mid = H * 0.65;
+  ctx.strokeStyle = 'rgba(33,118,174,0.3)'; ctx.lineWidth = 0.5;
+  ctx.beginPath(); ctx.moveTo(0,mid); ctx.lineTo(W,mid); ctx.stroke();
+
+  // Seismogram style: waveform centered around midline
+  ctx.strokeStyle = lineColor;
+  ctx.lineWidth = 1.2;
+  ctx.shadowColor = lineColor;
+  ctx.shadowBlur = STATE.level > 1 ? 4 : 2;
+  ctx.beginPath();
+  data.forEach((v, i) => {
+    const x = (i/(data.length-1))*W;
+    const amp = (v/max) * (H*0.5);
+    const y = mid - amp;
+    i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+  });
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Current value label
+  const last = data[data.length-1];
+  ctx.fillStyle = lineColor;
+  ctx.font = `bold 11px 'Share Tech Mono', monospace`;
+  ctx.fillText(last.toFixed(1)+' Hz', W-60, 14);
+
+  // Stat update
+  const avgTemp = data.reduce((a,b)=>a+b,0)/data.length;
+  document.getElementById('statTemp').textContent = Math.round(avgTemp);
+}
+
+function renderBar(canvasId, data, color, max) {
+  // Render as THIN SPIKE bars — like PVMBG infrasound display
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const r = canvas.getBoundingClientRect();
+  if (!r.width) return;
+  const dpr = window.devicePixelRatio||1;
+  canvas.width=r.width*dpr; canvas.height=r.height*dpr;
+  ctx.scale(dpr,dpr);
+  const W=r.width, H=r.height;
+
+  ctx.fillStyle='#070d1a'; ctx.fillRect(0,0,W,H);
+
+  // Grid
+  ctx.strokeStyle='rgba(33,118,174,0.12)'; ctx.lineWidth=0.5;
+  [0,10,20,30,40,50].forEach(v=>{
+    const y=H-(v/max)*H;
+    ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();
+  });
+  for(let i=0;i<=5;i++){const x=(i/5)*W;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+
+  // Spike bars
+  const barW = Math.max(1, W/data.length - 0.5);
+  data.forEach((v,i)=>{
+    const x=(i/(data.length-1))*W;
+    const h=Math.max(1,(v/max)*H);
+    const alpha = 0.3 + (v/max)*0.7;
+    ctx.fillStyle = color.replace(')',`,${alpha})`).replace('rgb','rgba');
+    ctx.fillRect(x, H-h, barW, h);
+  });
+
+  // Top line
+  ctx.strokeStyle = color; ctx.lineWidth=1.5;
+  ctx.shadowColor=color; ctx.shadowBlur=STATE.level>1?6:3;
+  ctx.beginPath();
+  data.forEach((v,i)=>{
+    const x=(i/(data.length-1))*W;
+    const y=H-(v/max)*H;
+    i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+  });
+  ctx.stroke(); ctx.shadowBlur=0;
+}
+
+function renderThermal(canvasId, data) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const r = canvas.getBoundingClientRect();
+  if (!r.width) return;
+  const dpr=window.devicePixelRatio||1;
+  canvas.width=r.width*dpr; canvas.height=r.height*dpr;
+  ctx.scale(dpr,dpr);
+  const W=r.width, H=r.height, min=150, max=650;
+
+  ctx.fillStyle='#070d1a'; ctx.fillRect(0,0,W,H);
+
+  // Grid
+  ctx.strokeStyle='rgba(33,118,174,0.12)'; ctx.lineWidth=0.5;
+  [150,280,400,520,650].forEach(v=>{
+    const y=H-((v-min)/(max-min))*H;
+    ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();
+  });
+  for(let i=0;i<=5;i++){const x=(i/5)*W;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+
+  // Filled area gradient
+  const grad = ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0, 'rgba(204,26,26,0.6)');
+  grad.addColorStop(0.5, 'rgba(224,92,0,0.3)');
+  grad.addColorStop(1, 'rgba(232,180,0,0.05)');
+
+  ctx.beginPath();
+  data.forEach((v,i)=>{
+    const x=(i/(data.length-1))*W;
+    const y=H-((Math.min(Math.max(v,min),max)-min)/(max-min))*H;
+    i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+  });
+  ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.closePath();
+  ctx.fillStyle=grad; ctx.fill();
+
+  // Line
+  ctx.strokeStyle='#cc1a1a'; ctx.lineWidth=2;
+  ctx.shadowColor='#cc1a1a'; ctx.shadowBlur=8;
+  ctx.beginPath();
+  data.forEach((v,i)=>{
+    const x=(i/(data.length-1))*W;
+    const y=H-((Math.min(Math.max(v,min),max)-min)/(max-min))*H;
+    i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+  });
+  ctx.stroke(); ctx.shadowBlur=0;
+
+  const last=data[data.length-1];
+  ctx.fillStyle='#cc1a1a';
+  ctx.font=`bold 11px 'Share Tech Mono',monospace`;
+  ctx.fillText(Math.round(last)+'°C', W-60, 14);
+
+  // Update temp stat
+  document.getElementById('statTemp').textContent = Math.round(last);
+}
+
+// ═══════════════════════════════════════
+// PAGE NAVIGATION
+// ═══════════════════════════════════════
+function showPage(id) {
+  ['dash','analysis','mapPage','dataPage','contactPage'].forEach(p=>{
+    document.getElementById(p).style.display = p===id ? 'block' : 'none';
+  });
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('btn-'+id).classList.add('active');
+
+  if(id==='mapPage') initMap();
+  if(id==='analysis') updateAnalysis();
+  if(id==='dataPage') updateLiveData();
+}
+
+// ═══════════════════════════════════════
+// LEAFLET MAP — OpenStreetMap + Esri Satellite
+// ═══════════════════════════════════════
+let map = null;
+let dangerCircle = null;
+let warningCircle = null;
+const SEMERU = [-8.1086, 112.9222];
+
+function initMap() {
+  if (STATE.mapInitialized) { updateMapZones(); return; }
+
+  map = L.map('leafletMap', {
+    center: SEMERU,
+    zoom: 12,
+    zoomControl: true,
+    attributionControl: true
+  });
+
+  // Esri World Imagery (satellite) — sumber resmi/open
+  const satellite = L.tileLayer(
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    { attribution: '&copy; <a href="https://www.esri.com">Esri</a> World Imagery | <a href="https://www.openstreetmap.org">OSM</a>', maxZoom: 18 }
+  );
+
+  // OSM labels overlay
+  const labels = L.tileLayer(
+    'https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png',
+    { attribution: '&copy; <a href="https://carto.com">CARTO</a>', pane:'shadowPane', opacity:0.9 }
+  );
+
+  satellite.addTo(map);
+  labels.addTo(map);
+
+  // Layer control
+  const topoLayer = L.tileLayer(
+    'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+    { attribution: '&copy; <a href="https://opentopomap.org">OpenTopoMap</a>', maxZoom:17 }
+  );
+  L.control.layers({'🛰️ Satelit (Esri)': satellite, '🗻 Topografi': topoLayer}).addTo(map);
+
+  // Kawah marker
+  const kawahIcon = L.divIcon({
+    html: `<div style="width:20px;height:20px;background:#e63946;border:3px solid white;border-radius:50%;box-shadow:0 0 12px #e63946;"></div>`,
+    iconSize:[20,20], iconAnchor:[10,10], className:''
+  });
+  L.marker(SEMERU, {icon: kawahIcon})
+    .addTo(map)
+    .bindPopup(`<b>🌋 Kawah Semeru (Jonggring Seloka)</b><br>3676m asl<br>8°06'31"S 112°54'29"E`)
+    .openPopup();
+
+  // Sensor stations
+  const stations = [
+    { pos:[-8.095, 112.907], color:'#e8b400', label:'Stasiun Seismik — SAW' },
+    { pos:[-8.125, 112.893], color:'#2176ae', label:'Stasiun Infrasound — INF1' },
+    { pos:[-8.135, 112.940], color:'#e05c00', label:'Stasiun Thermal — THM1' },
+    { pos:[-8.110, 112.960], color:'#e8b400', label:'Stasiun Seismik — SAR' },
+  ];
+  stations.forEach(st => {
+    const ic = L.divIcon({
+      html:`<div style="width:12px;height:12px;background:${st.color};border:2px solid white;border-radius:50%;box-shadow:0 0 6px ${st.color};"></div>`,
+      iconSize:[12,12], iconAnchor:[6,6], className:''
+    });
+    L.marker(st.pos, {icon:ic}).addTo(map).bindPopup(`<b>${st.label}</b>`);
+  });
+
+  // Zones
+  dangerCircle = L.circle(SEMERU, {
+    radius: 8000, color:'#cc1a1a', fillColor:'#cc1a1a',
+    fillOpacity:0.15, weight:2, dashArray:'6,6'
+  }).addTo(map).bindTooltip('⛔ Zona Bahaya — 8 km', {permanent:false});
+
+  warningCircle = L.circle(SEMERU, {
+    radius: 15000, color:'#e8b400', fillColor:'#e8b400',
+    fillOpacity:0.08, weight:1.5, dashArray:'8,8'
+  });
+
+  // Pos Ranu Pani
+  L.marker([-8.115, 112.863], {
+    icon: L.divIcon({
+      html:`<div style="background:rgba(0,0,0,0.8);color:#00c2d4;padding:3px 6px;border:1px solid #00c2d4;border-radius:3px;font-size:10px;font-weight:700;white-space:nowrap;">🏔️ Ranu Pani</div>`,
+      className:'', iconAnchor:[0,0]
+    })
+  }).addTo(map);
+
+  STATE.mapInitialized = true;
+  updateMapZones();
+}
+
+function updateMapZones() {
+  if (!map) return;
+  if (STATE.level >= 2) {
+    if (!map.hasLayer(dangerCircle)) dangerCircle.addTo(map);
+  } else {
+    if (map.hasLayer(dangerCircle)) dangerCircle.remove();
+  }
+  if (STATE.level >= 3) {
+    if (!map.hasLayer(warningCircle)) warningCircle.addTo(map);
+  } else {
+    if (map.hasLayer(warningCircle)) warningCircle.remove();
+  }
+}
+
+// ═══════════════════════════════════════
+// OTHER PAGES
+// ═══════════════════════════════════════
+function updateAnalysis() {
+  const ld = LEVELS[STATE.level];
+  document.getElementById('aSeismic').textContent = ld.seismic;
+  document.getElementById('aInfra').textContent = ld.infra;
+  document.getElementById('aThermal').textContent = ld.thermal;
+  document.getElementById('aRSAM').textContent = ld.rsam;
+  document.getElementById('aStatus').textContent = ld.status;
+  document.getElementById('aStatus').style.color = ld.color;
+  document.getElementById('aRisk').textContent = ld.risk;
+  document.getElementById('aUpdate').textContent = new Date().toLocaleTimeString('id-ID');
+  document.getElementById('aRec').textContent = ld.rec;
+}
+
+function updateLiveData() {
+  const ld = LEVELS[STATE.level];
+  document.getElementById('ldUpdate').textContent = new Date().toLocaleTimeString('id-ID');
+  document.getElementById('ldSeismic').textContent = STATE.level <= 1 ? 'NORMAL' : 'HIGH';
+  document.getElementById('ldSeismic').style.color = ld.color;
+  document.getElementById('ldRSAM').textContent = STATE.rsamValue;
+  document.getElementById('ldTemp').textContent = (STATE.thermalData.slice(-1)[0]||300).toFixed(0) + '°C';
+  document.getElementById('ldLevel').textContent = ld.name;
+  document.getElementById('ldLevel').style.color = ld.color;
+}
+
+// ═══════════════════════════════════════
+// TOOLTIP
+// ═══════════════════════════════════════
+const tooltip = document.getElementById('tooltip');
+document.querySelectorAll('canvas').forEach(c => {
+  c.addEventListener('mousemove', e => {
+    const r = c.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const data = c.id==='wave1' ? STATE.seismicData :
+                 c.id==='wave2' ? STATE.infrasoundData : STATE.thermalData;
+    const idx = Math.min(Math.floor((x/r.width)*data.length), data.length-1);
+    const v = data[idx];
+    const minAgo = Math.round((1 - idx/data.length)*60);
+    const unit = c.id==='thermal' ? '°C' : c.id==='wave1' ? ' Hz' : ' Pa';
+    tooltip.innerHTML = `Value: <b>${v.toFixed(1)}${unit}</b><br>T−${minAgo} menit`;
+    tooltip.style.left=(e.pageX+12)+'px'; tooltip.style.top=(e.pageY-12)+'px';
+    tooltip.style.display='block';
+  });
+  c.addEventListener('mouseleave',()=>tooltip.style.display='none');
+});
+
+// ═══════════════════════════════════════
+// MAIN LOOP
+// ═══════════════════════════════════════
+document.getElementById('eruptionInput').addEventListener('input', function(){
+  STATE.eruptionCount = parseInt(this.value)||0;
+  updateStatus();
+});
+document.getElementById('rockfallInput').addEventListener('input', function(){
+  STATE.rockfallCount = parseInt(this.value)||0;
+  updateStatus();
+});
+
+function mainLoop() {
+  STATE.seismicData = genSeismic();
+  STATE.infrasoundData = genInfrasound();
+  STATE.thermalData = genThermal();
+
+  if (document.getElementById('dash').style.display !== 'none') {
+    renderSeismic('wave1', STATE.seismicData);
+    renderBar('wave2', STATE.infrasoundData, 'rgb(33,118,174)', 50);
+    renderThermal('thermal', STATE.thermalData);
+  }
+  if (document.getElementById('mapPage').style.display !== 'none') updateMapZones();
+  if (document.getElementById('dataPage').style.display !== 'none') updateLiveData();
+
+  requestAnimationFrame(mainLoop);
+}
+
+// INIT
+updateStatus();
+showPage('dash');
+requestAnimationFrame(mainLoop);
+
+// Keyboard shortcuts
+document.addEventListener('keydown', e => {
+  if(e.key==='1') showPage('dash');
+  if(e.key==='2') showPage('analysis');
+  if(e.key==='3') showPage('mapPage');
+  if(e.key==='4') showPage('dataPage');
+  if(e.key==='5') showPage('contactPage');
+});
+</script>
+</body>
+</html>
